@@ -196,6 +196,12 @@ button.mehr { margin-top: 6px; }
 .ablauf .was { min-width: 0; display: flex; flex-direction: column; }
 .ablauf .was > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Suche */
+mark { background: var(--accent); color: #fff; border-radius: 3px; padding: 0 2px; }
+.textstelle { font-size: 12px; line-height: 1.4; color: var(--text-2); }
+.songzeile .textstelle, .eingang-zeile .textstelle { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.liste li.zwischen { padding: 12px 11px 4px; margin: 0; }
+
 /* Griffbilder */
 .griffe { display: flex; flex-direction: column; gap: 10px; }
 .griffliste { display: flex; flex-wrap: wrap; gap: 8px; }

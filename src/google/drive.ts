@@ -15,6 +15,7 @@ export interface DriveDatei {
   webViewLink?: string;
   appProperties?: Record<string, string>;
   md5Checksum?: string;
+  parents?: string[];
 }
 
 /** Token fehlt oder ist abgelaufen – die Oberfläche zeigt dann „Neu anmelden“. */
@@ -69,7 +70,7 @@ async function anfrage(
   return r;
 }
 
-const FELDER = 'id,name,mimeType,size,modifiedTime,webViewLink,appProperties,md5Checksum';
+const FELDER = 'id,name,mimeType,size,modifiedTime,webViewLink,appProperties,md5Checksum,parents';
 
 export function zitat(s: string): string {
   return `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
@@ -98,6 +99,14 @@ export async function suchen(q: string): Promise<DriveDatei[]> {
 
 export function inhalt(ordnerId: string): Promise<DriveDatei[]> {
   return suchen(`${zitat(ordnerId)} in parents`);
+}
+
+/** Inhalt vieler Ordner auf einmal, damit nicht jeder Song eine eigene Anfrage braucht */
+export async function inhaltVieler(ordnerIds: string[]): Promise<DriveDatei[]> {
+  const pakete: string[][] = [];
+  for (let i = 0; i < ordnerIds.length; i += 30) pakete.push(ordnerIds.slice(i, i + 30));
+  const teile = await Promise.all(pakete.map((p) => suchen(`(${p.map((id) => `${zitat(id)} in parents`).join(' or ')})`)));
+  return teile.flat();
 }
 
 export async function ordnerFinden(name: string, elternId = 'root'): Promise<DriveDatei | null> {

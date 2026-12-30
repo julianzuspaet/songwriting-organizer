@@ -6,6 +6,7 @@ import { uebernehmen } from '../songdatei';
 import type { SongDaten } from '../songdatei';
 import { Song, SongDatei, SongInhalt, datumDeutsch, driveSpeicher, songInhaltLaden } from '../songs';
 import { SongSpeicher } from '../songspeicher';
+import { trefferstelle } from '../suche';
 import { Griffe } from './Griffe';
 import { Laden } from './Laden';
 import { Ablauf, Merkmale, Teile, TextFeld } from './SongEditor';
@@ -15,6 +16,8 @@ interface Props {
   onZurueck: () => void;
   onFehler: (e: unknown) => void;
   alleTags: string[];
+  /** Aus der Suche geöffnet: diese Stelle zeigen */
+  fund: { dateiId: string; frage: string } | null;
   /** Gerade in der App aufgenommen, steht vielleicht noch nicht in der geladenen Liste */
   frisch: SongDatei[];
   /** Fehlt, solange schon eine Aufnahme läuft */
@@ -51,7 +54,7 @@ function useSpeicher(song: Song, onFehler: Props['onFehler'], onGespeichert: Pro
 
 const AUFNAHMEN_KURZ = 4;
 
-export function SongAnsicht({ song, onZurueck, onFehler, alleTags, onGespeichert, frisch, onAufnehmen }: Props) {
+export function SongAnsicht({ song, onZurueck, onFehler, alleTags, onGespeichert, frisch, onAufnehmen, fund }: Props) {
   const [daten, setDaten] = useState<SongInhalt | null>(null);
   const [alleAufnahmen, setAlleAufnahmen] = useState(false);
   const [toast, setToast] = useState<{ text: string; vorher?: SongDaten } | null>(null);
@@ -198,7 +201,7 @@ export function SongAnsicht({ song, onZurueck, onFehler, alleTags, onGespeichert
               <h2 className="sec-title">Alte Texte ({texte.length})</h2>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {texte.map((d) => (
-                  <TextKarte key={d.id} datei={d} onFehler={onFehler} onUebernehmen={bereit ? textUebernehmen : undefined} />
+                  <TextKarte key={d.id} datei={d} onFehler={onFehler} frage={fund?.dateiId === d.id ? fund.frage : undefined} onUebernehmen={bereit ? textUebernehmen : undefined} />
                 ))}
               </div>
             </section>
@@ -355,10 +358,29 @@ function AudioZeile({ datei, onFehler }: { datei: SongDatei; onFehler: (e: unkno
   );
 }
 
-function TextKarte({ datei, onFehler, onUebernehmen }: {
+/** Text mit hervorgehobener Suchstelle, die gleich ins Bild rollt */
+export function Markiert({ text, frage }: { text: string; frage?: string }) {
+  const marke = useRef<HTMLElement>(null);
+  const stelle = frage ? trefferstelle(text, frage) : null;
+  useEffect(() => {
+    // In Klammern: Neuere Browser geben hier ein Promise zurück, das React nicht verträgt
+    marke.current?.scrollIntoView({ block: 'center' });
+  }, [text, frage]);
+  if (!stelle) return <pre>{text}</pre>;
+  return (
+    <pre>
+      {text.slice(0, stelle.von)}
+      <mark ref={marke}>{text.slice(stelle.von, stelle.bis)}</mark>
+      {text.slice(stelle.bis)}
+    </pre>
+  );
+}
+
+function TextKarte({ datei, onFehler, onUebernehmen, frage }: {
   datei: SongDatei;
   onFehler: (e: unknown) => void;
   onUebernehmen?: (text: string) => void;
+  frage?: string;
 }) {
   const [text, setText] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -366,7 +388,7 @@ function TextKarte({ datei, onFehler, onUebernehmen }: {
   useEffect(() => {
     let aktiv = true;
     alsText(datei)
-      .then((t) => aktiv && setText(t))
+      .then((t) => aktiv && setText(t.normalize('NFC')))
       .catch((e) => {
         const m = meldung(e, onFehler);
         if (aktiv) setProblem(m);
@@ -389,7 +411,7 @@ function TextKarte({ datei, onFehler, onUebernehmen }: {
         )}
         <DriveLink datei={datei} />
       </div>
-      {problem ? <p className="hint">Konnte nicht geladen werden: {problem}</p> : text === null ? <Laden text="Lade Text …" /> : text.trim() ? <pre>{text.trim()}</pre> : <p className="hint">(leer)</p>}
+      {problem ? <p className="hint">Konnte nicht geladen werden: {problem}</p> : text === null ? <Laden text="Lade Text …" /> : text.trim() ? <Markiert text={text.trim()} frage={frage} /> : <p className="hint">(leer)</p>}
     </div>
   );
 }

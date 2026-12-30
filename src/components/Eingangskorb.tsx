@@ -11,7 +11,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   EINSCHAETZUNG_TEXT,
   EingangDatei,
@@ -23,8 +23,11 @@ import {
 } from '../eingang';
 import { AnmeldungNoetig, alsBlob, alsText } from '../google/drive';
 import { Song, datumDeutsch, normal } from '../songs';
+import { suchen } from '../suche';
+import type { Textindex } from '../textindex';
 import { Laden } from './Laden';
-import { DriveLink, groesse, meldung } from './SongAnsicht';
+import { DriveLink, Markiert, groesse, meldung } from './SongAnsicht';
+import { Ladehinweis, Textstelle } from './SongListe';
 
 type Filter = 'alle' | Quelle;
 const FILTER_TEXT: Record<Filter, string> = {
@@ -37,6 +40,7 @@ const FILTER_TEXT: Record<Filter, string> = {
 
 interface Props {
   songs: Song[] | null;
+  index: Textindex;
   dateien: EingangDatei[] | null;
   setDateien: (f: (alt: EingangDatei[] | null) => EingangDatei[] | null) => void;
   onNeuerSong: (s: Song) => void;
@@ -60,7 +64,7 @@ function vorsortiert(d: EingangDatei): boolean {
   return !!d.kat?.x && !d.kopieId && !d.appProperties?.eingang;
 }
 
-export function Eingangskorb({ songs, dateien, setDateien, onNeuerSong, onFehler }: Props) {
+export function Eingangskorb({ songs, index, dateien, setDateien, onNeuerSong, onFehler }: Props) {
   const [filter, setFilter] = useState<Filter>('alle');
   const [erledigt, setErledigt] = useState(false);
   const [suche, setSuche] = useState('');
@@ -78,15 +82,23 @@ export function Eingangskorb({ songs, dateien, setDateien, onNeuerSong, onFehler
     return z;
   }, [dateien, erledigt]);
 
+  const frage = useDeferredValue(suche);
+  const stand = index.stand();
+  const imText = useMemo(
+    () => new Map(suchen(index.eingang.values(), frage).map((f) => [f.dokument.id, f])),
+    // „stand“ ändert sich, wenn neue Texte im Index sind
+    [index, stand, frage],
+  );
+
   const sichtbar = useMemo(() => {
     const s = normal(suche.trim());
     return (dateien ?? []).filter(
       (d) =>
         !!d.entscheidung === erledigt &&
         (filter === 'alle' || d.quelle === filter) &&
-        (!s || normal(`${d.titel} ${d.kat?.p ?? ''} ${d.ziel ?? ''}`).includes(s)),
+        (!s || normal(`${d.titel} ${d.kat?.p ?? ''} ${d.ziel ?? ''}`).includes(s) || imText.has(d.id)),
     );
-  }, [dateien, erledigt, filter, suche]);
+  }, [dateien, erledigt, filter, suche, imText]);
 
   // Am PC ist immer eine Karte offen; auf dem Handy erst nach Antippen (CSS blendet die Liste aus)
   const gewaehlt = sichtbar.find((d) => d.id === gewaehltId) ?? sichtbar[0] ?? null;
@@ -206,7 +218,7 @@ export function Eingangskorb({ songs, dateien, setDateien, onNeuerSong, onFehler
               </button>
             ))}
           </div>
-          <input type="search" placeholder="Im Eingangskorb suchen …" value={suche} onChange={(e) => setSuche(e.target.value)} />
+          <input type="search" placeholder="Titel oder Textzeile suchen …" value={suche} onChange={(e) => setSuche(e.target.value)} />
         </div>
         <ul>
           {sichtbar.slice(0, 400).map((d) => (
@@ -221,6 +233,7 @@ export function Eingangskorb({ songs, dateien, setDateien, onNeuerSong, onFehler
                   <span className="meta zahl">
                     {[datumDeutsch(d.datum), d.kat?.l, erledigt ? entscheidungText(d) : null].filter(Boolean).join(' · ')}
                   </span>
+                  {imText.has(d.id) && <Textstelle f={imText.get(d.id)!} />}
                 </span>
                 <span className={`punkt ${d.einschaetzung}`} title={EINSCHAETZUNG_TEXT[d.einschaetzung]} />
               </button>
@@ -238,7 +251,8 @@ export function Eingangskorb({ songs, dateien, setDateien, onNeuerSong, onFehler
           )}
         </ul>
         <div className="fuss hint zahl">
-          {erledigt ? `${zaehler.alle} erledigt` : `${zaehler.alle} offen`}
+          <Ladehinweis index={index} bereich="eingang" />{' '}
+          {suche.trim() ? `${sichtbar.length} gefunden` : erledigt ? `${zaehler.alle} erledigt` : `${zaehler.alle} offen`}
         </div>
       </aside>
 
@@ -247,6 +261,7 @@ export function Eingangskorb({ songs, dateien, setDateien, onNeuerSong, onFehler
           <Karte
             key={gewaehlt.id}
             d={gewaehlt}
+            frage={imText.has(gewaehlt.id) ? frage : ''}
             songs={songs ?? []}
             laeuft={laeuft}
             onEntscheiden={entscheiden}
@@ -289,6 +304,7 @@ function ArtIcon({ d }: { d: EingangDatei }) {
 
 interface KarteProps {
   d: EingangDatei;
+  frage: string;
   songs: Song[];
   laeuft: boolean;
   onEntscheiden: (d: EingangDatei, art: Entscheidung, song?: Song, neuerSong?: string) => Promise<void>;
@@ -298,7 +314,7 @@ interface KarteProps {
   onFehler: (e: unknown) => void;
 }
 
-function Karte({ d, songs, laeuft, onEntscheiden, onSpaeter, onRueckgaengig, onZurueck, onFehler }: KarteProps) {
+function Karte({ d, frage, songs, laeuft, onEntscheiden, onSpaeter, onRueckgaengig, onZurueck, onFehler }: KarteProps) {
   const [eingabe, setEingabe] = useState('');
 
   const vorschlag = useMemo(() => {
@@ -336,7 +352,7 @@ function Karte({ d, songs, laeuft, onEntscheiden, onSpaeter, onRueckgaengig, onZ
         </span>
       </div>
 
-      <Inhalt d={d} onFehler={onFehler} />
+      <Inhalt d={d} frage={frage} onFehler={onFehler} />
 
       {d.entscheidung ? (
         <div className="card entscheidung">
@@ -401,7 +417,7 @@ function Karte({ d, songs, laeuft, onEntscheiden, onSpaeter, onRueckgaengig, onZ
   );
 }
 
-function Inhalt({ d, onFehler }: { d: EingangDatei; onFehler: (e: unknown) => void }) {
+function Inhalt({ d, frage, onFehler }: { d: EingangDatei; frage: string; onFehler: (e: unknown) => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -411,7 +427,7 @@ function Inhalt({ d, onFehler }: { d: EingangDatei; onFehler: (e: unknown) => vo
     let u: string | null = null;
     if (d.art === 'text') {
       alsText(d)
-        .then((t) => aktiv && setText(t))
+        .then((t) => aktiv && setText(t.normalize('NFC').trim().replace(/\n\s*\n(\s*\n)+/g, '\n\n')))
         .catch((e) => aktiv && setProblem(meldung(e, onFehler)));
     } else if (d.art === 'audio' || d.art === 'video' || d.art === 'bild') {
       alsBlob(d)
@@ -433,7 +449,7 @@ function Inhalt({ d, onFehler }: { d: EingangDatei; onFehler: (e: unknown) => vo
     return (
       <div className="card textkarte">
         {text.trim() ? (
-          <pre>{text.trim().replace(/\n\s*\n(\s*\n)+/g, '\n\n')}</pre>
+          <Markiert text={text} frage={frage} />
         ) : (
           <p className="hint">(nur Leerzeilen – die Notiz hatte vermutlich nur eine Aufnahme oder ein Bild)</p>
         )}

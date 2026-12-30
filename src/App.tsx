@@ -12,9 +12,11 @@ import { geraetespeicher } from './geraetespeicher';
 import { AnmeldungNoetig, DriveDatei } from './google/drive';
 import { EingangDatei, aufnahmeEinreihen, eingangLaden } from './eingang';
 import { Rekorder, aufnehmen, mikrofonFehler } from './rekorder';
+import { schreiben } from './songdatei';
 import type { SongDaten } from './songdatei';
 import { Song, SongDatei, alsSongDatei, driveSpeicher, songSortieren, songsLaden } from './songs';
 import { entwuerfeNachreichen } from './songspeicher';
+import { Textindex } from './textindex';
 
 const basis = import.meta.env.BASE_URL;
 // Rückkehr von der Google-Anmeldung (iPhone) auswerten, bevor irgendetwas anderes passiert
@@ -135,9 +137,30 @@ export default function App() {
     setFehler(e instanceof Error ? e.message : String(e));
   }, []);
 
-  const songGespeichert = useCallback((id: string, { status, tags }: SongDaten) => {
+  // Fehler beim Laden der Suchtexte stören nicht: Die Suche findet dann nur weniger
+  const [index] = useState(() => new Textindex((e) => e instanceof AnmeldungNoetig && setAngemeldet(false)));
+  useSyncExternalStore(index.abonnieren, index.stand);
+  const [fund, setFund] = useState<{ dateiId: string; frage: string } | null>(null);
+
+  const songGespeichert = useCallback((id: string, daten: SongDaten) => {
+    const { status, tags } = daten;
+    index.songGespeichert(id, schreiben('', daten));
     setSongs((alt) => alt?.map((s) => (s.id === id ? { ...s, status, tags } : s)) ?? alt);
-  }, []);
+  }, [index]);
+  // Bei jedem Wechsel zu den Songs abgleichen: Aus dem Eingangskorb können Texte dazugekommen sein
+  const songsDa = !!songs;
+  const songsRef = useRef(songs);
+  songsRef.current = songs;
+  useEffect(() => {
+    if (angemeldet && bereich === 'songs' && songsDa) void index.songsLaden(songsRef.current!);
+  }, [angemeldet, bereich, songsDa, index]);
+  const eingangDa = !!eingang;
+  const eingangRef = useRef(eingang);
+  eingangRef.current = eingang;
+  useEffect(() => {
+    if (angemeldet && eingangDa) void index.eingangLaden(eingangRef.current!);
+  }, [angemeldet, eingangDa, index]);
+
   const [frisch, setFrisch] = useState<{ songId: string; datei: SongDatei }[]>([]);
   const aufnahmeFertig = (songId: string | undefined, d: DriveDatei) => {
     if (songId) setFrisch((alt) => [{ songId, datei: alsSongDatei(d) }, ...alt]);
@@ -206,6 +229,8 @@ export default function App() {
 
   const ausloggen = () => {
     abmelden();
+    index.leeren();
+    setFund(null);
     setAngemeldet(false);
     setSongs(null);
     setGewaehlt(null);
@@ -273,6 +298,7 @@ export default function App() {
         ) : (
           <Eingangskorb
             songs={songs}
+            index={index}
             dateien={eingang}
             setDateien={setEingang}
             onNeuerSong={neuerSong}
@@ -281,7 +307,15 @@ export default function App() {
         )
       ) : (
         <div className={`haupt${gewaehlt ? ' song-offen' : ''}`}>
-          <SongListe songs={songs} gewaehlt={gewaehlt} onWaehlen={setGewaehlt} />
+          <SongListe
+            songs={songs}
+            gewaehlt={gewaehlt}
+            index={index}
+            onWaehlen={(s, f) => {
+              setGewaehlt((alt) => (alt?.id === s.id ? alt : s));
+              setFund(f ?? null);
+            }}
+          />
           <main className="flaeche">
             {fehler ? (
               <div className="spalte">
@@ -292,6 +326,7 @@ export default function App() {
                 key={gewaehlt.id}
                 song={gewaehlt}
                 alleTags={alleTags}
+                fund={fund}
                 onZurueck={() => setGewaehlt(null)}
                 onFehler={fehlerBehandeln}
                 onGespeichert={songGespeichert}
