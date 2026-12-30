@@ -6,6 +6,7 @@ import { uebernehmen } from '../songdatei';
 import type { SongDaten } from '../songdatei';
 import { Song, SongDatei, SongInhalt, datumDeutsch, driveSpeicher, songInhaltLaden } from '../songs';
 import { SongSpeicher } from '../songspeicher';
+import { Griffe } from './Griffe';
 import { Laden } from './Laden';
 import { Ablauf, Merkmale, Teile, TextFeld } from './SongEditor';
 
@@ -178,6 +179,10 @@ export function SongAnsicht({ song, onZurueck, onFehler, alleTags, onGespeichert
           <section>
             <h2 className="sec-title">Teile und Akkorde</h2>
             <Teile daten={speicher.daten} onAendern={aendern} onLoeschen={mitRueckweg} />
+          </section>
+          <section>
+            <h2 className="sec-title">Griffbilder</h2>
+            <Griffe daten={speicher.daten} onAendern={aendern} onLoeschen={mitRueckweg} />
           </section>
           <section>
             <h2 className="sec-title">Ablauf</h2>

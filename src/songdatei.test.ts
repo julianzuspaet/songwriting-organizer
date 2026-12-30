@@ -1,12 +1,13 @@
 // npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { altenTextZerlegen, istAkkordzeile, leererSong, lesen, schreiben, uebernehmen } from './songdatei.ts';
+import { akkordNamen, altenTextZerlegen, istAkkordzeile, leererSong, lesen, schreiben, uebernehmen } from './songdatei.ts';
 import type { SongDaten } from './songdatei.ts';
 
 const ohneIds = (d: SongDaten) => ({
   ...d,
   teile: d.teile.map(({ name, akkorde }) => ({ name, akkorde })),
+  griffe: d.griffe.map(({ name, bund }) => ({ name, bund })),
   ablauf: d.ablauf.map((s) => [d.teile.find((t) => t.id === s.teilId)?.name, s.notiz]),
 });
 
@@ -17,6 +18,10 @@ const beispiel: SongDaten = {
     { id: 'a', name: 'Strophe', akkorde: 'Am E G D\n2x  Am G#dim G F#dim\n      F F#dim F G' },
     { id: 'b', name: '1. Refrain', akkorde: '# nur Bass\nA5 G5' },
     { id: 'c', name: 'Solo', akkorde: '' },
+  ],
+  griffe: [
+    { id: 'g1', name: 'Am7', bund: [null, 0, 2, 0, 1, 0] },
+    { id: 'g2', name: 'Riff: oben', bund: [null, 10, 12, 12, 11, 10] },
   ],
   ablauf: [
     { id: '1', teilId: 'a', notiz: '2x – leise' },
@@ -92,4 +97,18 @@ test('zweimal übernehmen verdoppelt nichts', () => {
   const zwei = uebernehmen(eins.daten, roh);
   assert.equal(zwei.neueTeile, 0);
   assert.equal(zwei.daten.text, 'La la');
+});
+
+test('Griffe von Hand: Kurzform geht, Unverständliches bleibt stehen', () => {
+  const d = lesen('## Griffe\n- Am: x02210\n- E5: 022xxx\nPalm Mute!\n- C: x3\n## Text\nLa');
+  assert.deepEqual(d.griffe.map((g) => [g.name, g.bund]), [['Am', [null, 0, 2, 2, 1, 0]], ['E5', [0, 2, 2, null, null, null]]]);
+  const nochmal = lesen(schreiben('X', d));
+  assert.equal(nochmal.griffe.length, 2);
+  assert.deepEqual(nochmal.weitereAbschnitte.map((a) => a.inhalt.trim()), ['Palm Mute!\n- C: x3']);
+  assert.equal(schreiben('X', nochmal), schreiben('X', lesen(schreiben('X', nochmal))));
+});
+
+test('Akkorde aus den Teilen sammeln', () => {
+  const t = (akkorde: string) => ({ id: akkorde, name: 'x', akkorde });
+  assert.deepEqual(akkordNamen([t('2x Am E (G D#)\nleise anfangen'), t('Am | Dsus4, F#dim')]), ['Am', 'E', 'Dsus4', 'F#dim']);
 });

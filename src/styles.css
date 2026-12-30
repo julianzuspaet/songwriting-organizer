@@ -196,6 +196,50 @@ button.mehr { margin-top: 6px; }
 .ablauf .was { min-width: 0; display: flex; flex-direction: column; }
 .ablauf .was > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Griffbilder */
+.griffe { display: flex; flex-direction: column; gap: 10px; }
+.griffliste { display: flex; flex-wrap: wrap; gap: 8px; }
+button.griffkarte { flex-direction: column; align-items: flex-start; gap: 5px; padding: 8px 10px 6px; background: var(--surface); }
+.griffbild { display: block; }
+.griffbild .linie { stroke: var(--text-3); }
+.griffbild .ton { fill: var(--text); }
+.griffbild .grundton { fill: var(--accent-hover); }
+.griffbild .leer-saite { fill: none; stroke: var(--text); stroke-width: 1.4; }
+.griffbild .leer-saite.grundton { stroke: var(--accent-hover); }
+.griffbild text { fill: var(--text-2); font-size: 10px; text-anchor: middle; }
+.griffbild text.stumm { font-size: 12px; }
+
+dialog.griffeditor {
+  width: min(860px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); padding: 14px;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow);
+}
+dialog.griffeditor:focus { outline: none; }
+dialog.griffeditor::backdrop { background: rgba(0,0,0,.6); }
+.griffeditor form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.griffeditor .kopfzeile { display: flex; gap: 8px; }
+.griffeditor .kopfzeile input { font-size: 20px; font-weight: 700; height: 40px; flex: 1; min-width: 0; }
+.griffeditor .kopfzeile button { min-height: 40px; flex-shrink: 0; }
+.griffeditor .erkannt { min-height: 32px; display: flex; align-items: center; }
+.griffeditor .platz { flex: 1; }
+.griffeditor .aktionen { display: flex; gap: 8px; }
+.griffeditor .aktionen button { min-height: 38px; }
+
+.brett { overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; background: var(--stage); overscroll-behavior-x: contain; }
+.saite { display: grid; grid-template-columns: 44px repeat(15, minmax(46px, 1fr)); min-width: max-content; }
+.saite button { position: relative; min-height: 36px; padding: 0; justify-content: center; background: transparent; border: 0; border-right: 1px solid var(--border-strong); border-radius: 0; }
+.saite button.feld:hover { background: var(--surface-2); }
+/* Die Saite selbst, tiefe Saiten dicker */
+.saite button.feld::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: var(--dicke, 1px); margin-top: calc(var(--dicke, 1px) / -2); background: var(--text-3); }
+.saite.s3 { --dicke: 1.5px; } .saite.s2 { --dicke: 2px; } .saite.s1 { --dicke: 2.5px; } .saite.s0 { --dicke: 3px; }
+.saite .sattel { position: sticky; left: 0; z-index: 1; background: var(--surface-2); border-right: 4px solid var(--text-2); color: var(--text-3); font-size: 13px; }
+.saite .ton span {
+  position: relative; min-width: 30px; height: 28px; padding: 0 5px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--on-bg); color: var(--on-text); font-weight: 700; font-size: 12px;
+}
+.saite .grundton span { background: var(--accent); color: #fff; }
+.saite.nummern span { text-align: center; font-size: 11px; color: var(--text-3); padding: 3px 0; }
+.saite.nummern .markiert { color: var(--text); font-weight: 700; }
+
 /* Aufnehmen */
 button.aufnehmen { color: var(--accent-text); }
 .sec-kopf { display: flex; align-items: center; justify-content: space-between; min-height: 30px; margin-bottom: 6px; }

@@ -11,6 +11,10 @@
 //   ### Strophe
 //   Am E G D
 //
+//   ## Griffe
+//
+//   - Am7: x 0 2 0 1 0      (Bund je Saite von tief nach hoch, x = gedämpft)
+//
 //   ## Ablauf
 //
 //   1. Strophe – 2x, leise
@@ -19,6 +23,9 @@
 //
 //   (alles ab hier ist der Songtext, unverändert)
 
+import { griffLesen, griffText } from './akkord.ts';
+import type { Bund } from './akkord.ts';
+
 export const STATUS = ['Idee', 'in Arbeit', 'Demo', 'fertig'] as const;
 export type Status = (typeof STATUS)[number];
 
@@ -26,6 +33,12 @@ export interface Teil {
   id: string;
   name: string;
   akkorde: string; // frei, auch mehrzeilig
+}
+
+export interface Griff {
+  id: string;
+  name: string;
+  bund: Bund[];
 }
 
 export interface AblaufSchritt {
@@ -38,6 +51,7 @@ export interface SongDaten {
   status?: Status;
   tags: string[];
   teile: Teil[];
+  griffe: Griff[];
   ablauf: AblaufSchritt[];
   text: string;
   /** Von Hand ergänzte Angaben und Abschnitte, die die App nicht kennt, bleiben erhalten. */
@@ -49,7 +63,7 @@ let zaehler = 0;
 export const neueId = () => `t${Date.now().toString(36)}${(zaehler++).toString(36)}`;
 
 export function leererSong(): SongDaten {
-  return { tags: [], teile: [], ablauf: [], text: '', weitereAngaben: [], weitereAbschnitte: [] };
+  return { tags: [], teile: [], griffe: [], ablauf: [], text: '', weitereAngaben: [], weitereAbschnitte: [] };
 }
 
 export function statusVon(s?: string): Status | undefined {
@@ -88,6 +102,11 @@ export function schreiben(titel: string, d: SongDaten): string {
       if (akkorde) z.push(...akkorde.split('\n').map((l) => (l.startsWith('#') ? ` ${l}` : l)));
       z.push('');
     }
+  }
+  if (d.griffe.length) {
+    z.push('## Griffe', '');
+    for (const g of d.griffe) z.push(`- ${einzeilig(g.name) || 'Griff'}: ${griffText(g.bund)}`);
+    z.push('');
   }
   const schritte = d.ablauf.filter((s) => namen.has(s.teilId));
   if (schritte.length) {
@@ -139,7 +158,16 @@ export function lesen(roh: string): SongDaten {
     const inhalt = zeilen.join('\n');
     const art = titel.trim().toLowerCase();
     if (art === 'teile') d.teile.push(...teileLesen(inhalt));
-    else if (art === 'ablauf') ablauf += `${inhalt}\n`;
+    else if (art === 'griffe') {
+      const unklar: string[] = [];
+      for (const zeile of zeilen) {
+        const m = /^\s*[-*]\s*(.+?)\s*:\s*([x\d\s-]+)$/i.exec(zeile);
+        const bund = m && griffLesen(m[2]);
+        if (bund) d.griffe.push({ id: neueId(), name: m[1], bund });
+        else if (zeile.trim()) unklar.push(zeile);
+      }
+      if (unklar.length) d.weitereAbschnitte.push({ titel: titel.trim(), inhalt: unklar.join('\n') });
+    } else if (art === 'ablauf') ablauf += `${inhalt}\n`;
     else d.weitereAbschnitte.push({ titel: titel.trim(), inhalt: inhalt.trimEnd() });
   }
   for (const zeile of ablauf.split('\n')) {
@@ -202,6 +230,16 @@ export function istAkkordzeile(zeile: string): boolean {
   const teile = zeile.replace(/[|,()]/g, ' ').replace(/(\S)\+(?=\S)/g, '$1 ').split(/\s+/).filter(Boolean);
   const akkorde = teile.filter((t) => !/^(?:\d+x|x\d+|[-–/]|%)$/i.test(t));
   return akkorde.length > 0 && akkorde.every((t) => AKKORD.test(t));
+}
+
+/** Alle Akkorde aus den Teilen, jeder einmal, in der Reihenfolge ihres Auftretens. Einzeltöne in Klammern zählen nicht. */
+export function akkordNamen(teile: Teil[]): string[] {
+  const namen = teile
+    .flatMap((t) => t.akkorde.split('\n'))
+    .filter(istAkkordzeile)
+    .flatMap((z) => z.replace(/\([^)]*\)/g, ' ').split(/[\s|,]+/))
+    .filter((t) => AKKORD.test(t));
+  return [...new Set(namen)];
 }
 
 function teilName(zeile: string): string {
