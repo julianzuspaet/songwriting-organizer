@@ -39,6 +39,15 @@ export function artVon(d: DriveDatei): Art {
 }
 
 /** „2023-06-21_Grau auf grau.m4a“ → Datum 2023-06-21, Titel „Grau auf grau“ */
+/** Für Suchen: klein, ohne Akzente, ß → ss */
+export function normal(s: string): string {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
+}
+
+export function songSortieren(a: Song, b: Song): number {
+  return a.name.localeCompare(b.name, 'de', { sensitivity: 'base', numeric: true });
+}
+
 export function namenZerlegen(name: string): { titel: string; datum?: string } {
   const ohneEndung = name.replace(/\.[^.]+$/, '');
   const m = /^(\d{4}-\d{2}-\d{2})_(.+)$/.exec(ohneEndung);
@@ -52,14 +61,21 @@ export function datumDeutsch(iso?: string): string {
 }
 
 let songsOrdnerId: string | null = null;
+let wurzelId: string | null = null;
 
 export class OrdnerFehlt extends Error {}
 
-async function songsOrdner(): Promise<string> {
-  if (songsOrdnerId) return songsOrdnerId;
+export async function wurzelOrdner(): Promise<string> {
+  if (wurzelId) return wurzelId;
   const wurzel = await ordnerFinden(ROOT_FOLDER);
   if (!wurzel) throw new OrdnerFehlt(`Der Ordner „${ROOT_FOLDER}“ wurde in deinem Drive nicht gefunden.`);
-  const songs = await ordnerFinden(SONGS_FOLDER, wurzel.id);
+  wurzelId = wurzel.id;
+  return wurzel.id;
+}
+
+export async function songsOrdner(): Promise<string> {
+  if (songsOrdnerId) return songsOrdnerId;
+  const songs = await ordnerFinden(SONGS_FOLDER, await wurzelOrdner());
   if (!songs) throw new OrdnerFehlt(`In „${ROOT_FOLDER}“ fehlt der Ordner „${SONGS_FOLDER}“.`);
   songsOrdnerId = songs.id;
   return songs.id;
@@ -70,7 +86,7 @@ export async function songsLaden(): Promise<Song[]> {
   return ordner
     .filter((d) => d.mimeType === ORDNER)
     .map((d) => ({ id: d.id, name: d.name, geaendert: d.modifiedTime }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base', numeric: true }));
+    .sort(songSortieren);
 }
 
 export async function songInhaltLaden(song: Song): Promise<SongInhalt> {

@@ -1,11 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Song } from '../songs';
+import { Song, normal } from '../songs';
 import { Laden } from './Laden';
-
-function normal(s: string): string {
-  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
-}
 
 interface Props {
   songs: Song[] | null;

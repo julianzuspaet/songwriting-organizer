@@ -96,7 +96,7 @@ export function SongAnsicht({ song, onZurueck, onFehler }: Props) {
   );
 }
 
-function DriveLink({ datei }: { datei: SongDatei }) {
+export function DriveLink({ datei }: { datei: SongDatei }) {
   if (!datei.webViewLink) return null;
   return (
     <a className="icon-link" href={datei.webViewLink} target="_blank" rel="noreferrer" title="In Drive öffnen">
@@ -106,12 +106,12 @@ function DriveLink({ datei }: { datei: SongDatei }) {
 }
 
 /** Abgelaufene Anmeldung geht nach oben, alles andere wird an Ort und Stelle angezeigt. */
-function meldung(e: unknown, onFehler: (e: unknown) => void): string {
+export function meldung(e: unknown, onFehler: (e: unknown) => void): string {
   if (e instanceof AnmeldungNoetig) onFehler(e);
   return e instanceof Error ? e.message : String(e);
 }
 
-function groesse(bytes?: string): string {
+export function groesse(bytes?: string): string {
   const b = Number(bytes || 0);
   if (!b) return '';
   return b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`;

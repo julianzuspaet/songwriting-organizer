@@ -1,11 +1,13 @@
-import { LogIn, LogOut, Moon, Sun } from 'lucide-react';
+import { Inbox, LogIn, LogOut, Moon, Music, Sun } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { Eingangskorb } from './components/Eingangskorb';
 import { SongAnsicht } from './components/SongAnsicht';
 import { SongListe } from './components/SongListe';
 import { Laden } from './components/Laden';
 import { abmelden, aktuellesToken, anmelden, vorbereiten, weiterleitungAuswerten } from './google/auth';
 import { AnmeldungNoetig } from './google/drive';
-import { Song, songsLaden } from './songs';
+import { EingangDatei, eingangLaden } from './eingang';
+import { Song, songSortieren, songsLaden } from './songs';
 
 const basis = import.meta.env.BASE_URL;
 // Rückkehr von der Google-Anmeldung (iPhone) auswerten, bevor irgendetwas anderes passiert
@@ -29,6 +31,11 @@ export default function App() {
   const [gewaehlt, setGewaehlt] = useState<Song | null>(null);
   const [fehler, setFehler] = useState<string | null>(weiterleitungsFehler);
   const [anmeldungLaeuft, setAnmeldungLaeuft] = useState(false);
+  const [bereich, setBereich] = useState<'songs' | 'eingang'>(
+    () => (sessionStorage.getItem('bereich') as 'songs' | 'eingang') || 'songs',
+  );
+  const [eingang, setEingang] = useState<EingangDatei[] | null>(null);
+  const [eingangGeladen, setEingangGeladen] = useState(false);
 
   const fehlerBehandeln = useCallback((e: unknown) => {
     if (e instanceof AnmeldungNoetig) {
@@ -48,6 +55,24 @@ export default function App() {
     songsLaden().then(setSongs).catch(fehlerBehandeln);
   }, [angemeldet, fehlerBehandeln]);
 
+  useEffect(() => {
+    sessionStorage.setItem('bereich', bereich);
+    if (!angemeldet || bereich !== 'eingang' || eingangGeladen) return;
+    setEingangGeladen(true);
+    eingangLaden()
+      .then(setEingang)
+      .catch((e) => {
+        setEingangGeladen(false);
+        fehlerBehandeln(e);
+      });
+  }, [angemeldet, bereich, eingangGeladen, fehlerBehandeln]);
+
+  const neuerSong = useCallback((s: Song) => {
+    setSongs((alt) => (alt && !alt.some((x) => x.id === s.id) ? [...alt, s].sort(songSortieren) : alt));
+  }, []);
+
+  const offen = eingang?.filter((d) => !d.entscheidung).length;
+
   const einloggen = async () => {
     setAnmeldungLaeuft(true);
     setFehler(null);
@@ -66,6 +91,8 @@ export default function App() {
     setAngemeldet(false);
     setSongs(null);
     setGewaehlt(null);
+    setEingang(null);
+    setEingangGeladen(false);
   };
 
   return (
@@ -77,6 +104,17 @@ export default function App() {
           alt="!ZuSpät"
         />
         <span className="titel">Songwriting</span>
+        {angemeldet && (
+          <nav className="tabs">
+            <button className={bereich === 'songs' ? 'aktiv' : ''} onClick={() => setBereich('songs')}>
+              <Music size={15} /> Songs
+            </button>
+            <button className={bereich === 'eingang' ? 'aktiv' : ''} onClick={() => setBereich('eingang')}>
+              <Inbox size={15} /> Eingangskorb
+              {offen !== undefined && offen > 0 && <span className="badge zahl">{offen}</span>}
+            </button>
+          </nav>
+        )}
         <span className="platz" />
         <button className="icon" onClick={themeUmschalten} title={theme === 'dark' ? 'Helles Design' : 'Dunkles Design'}>
           {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
@@ -98,6 +136,20 @@ export default function App() {
           </button>
           {fehler && <div className="msg">{fehler}</div>}
         </div>
+      ) : bereich === 'eingang' ? (
+        fehler ? (
+          <div className="spalte" style={{ padding: 20 }}>
+            <div className="msg">{fehler}</div>
+          </div>
+        ) : (
+          <Eingangskorb
+            songs={songs}
+            dateien={eingang}
+            setDateien={setEingang}
+            onNeuerSong={neuerSong}
+            onFehler={fehlerBehandeln}
+          />
+        )
       ) : (
         <div className={`haupt${gewaehlt ? ' song-offen' : ''}`}>
           <SongListe songs={songs} gewaehlt={gewaehlt} onWaehlen={setGewaehlt} />

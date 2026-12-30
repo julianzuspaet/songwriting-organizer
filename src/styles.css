@@ -119,6 +119,40 @@ button.spielt { color: var(--accent-text); }
 .dreht { animation: drehen 1s linear infinite; }
 @keyframes drehen { to { transform: rotate(360deg); } }
 
+/* Bereiche oben */
+.tabs { display: flex; gap: 4px; margin-left: 8px; }
+.tabs button { background: transparent; border-color: transparent; color: var(--text-2); min-height: 32px; }
+.tabs button:hover { background: var(--hover); color: var(--text); }
+.tabs button.aktiv { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
+.badge { background: var(--accent); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 600; padding: 1px 7px; line-height: 16px; }
+
+/* Eingangskorb */
+.liste li button.eingang-zeile { justify-content: flex-start; gap: 9px; min-height: 44px; padding: 4px 9px; }
+.eingang-zeile .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.eingang-zeile .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eingang-zeile .meta { font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.punkt { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+.punkt.w { background: var(--accent-text); }
+.punkt.u { border: 1.5px solid var(--text-3); }
+.punkt.n { background: var(--border-strong); }
+.karten-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 13px; }
+.entscheidung { display: flex; flex-direction: column; gap: 9px; }
+.entscheidung .status { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.entscheidung .aktionen { display: flex; gap: 6px; flex-wrap: wrap; }
+.entscheidung .treffer { display: flex; flex-direction: column; gap: 4px; }
+.entscheidung .treffer button { justify-content: flex-start; background: var(--surface-2); }
+button.gross { min-height: 40px; font-size: 14px; justify-content: center; }
+.tasten kbd { font: inherit; font-size: 11px; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+.vorschau-audio { width: 100%; }
+.vorschau-bild { max-width: 100%; max-height: 420px; border-radius: 9px; display: block; }
+.toast {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 10;
+  display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px;
+  background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow);
+  font-size: 13px; max-width: calc(100vw - 24px);
+}
+.toast.fehler { background: var(--msg-bg); border-color: var(--msg-border); }
+
 /* Handy: eine Spalte, Liste oder Song */
 .zurueck { display: none; }
 @media (max-width: 760px) {
@@ -128,4 +162,12 @@ button.spielt { color: var(--accent-text); }
   .zurueck { display: inline-flex; }
   .flaeche { padding: 14px 12px 40px; }
   .kopf .titel { display: none; }
+  .tabs { margin-left: 0; }
+  .tabs button { padding: 0 8px; }
+  .tasten { display: none; }
+  .entscheidung .aktionen button { flex: 1; justify-content: center; min-height: 40px; }
+}
+@media (max-width: 420px) {
+  .kopf { gap: 6px; padding: 0 8px; }
+  .kopf .logo { height: 26px; }
 }

@@ -12,6 +12,7 @@ export interface DriveDatei {
   size?: string;
   modifiedTime?: string;
   webViewLink?: string;
+  appProperties?: Record<string, string>;
 }
 
 /** Token fehlt oder ist abgelaufen – die Oberfläche zeigt dann „Neu anmelden“. */
@@ -21,11 +22,22 @@ export class AnmeldungNoetig extends Error {
   }
 }
 
-async function anfrage(pfad: string, params: Record<string, string> = {}): Promise<Response> {
+async function anfrage(
+  pfad: string,
+  params: Record<string, string> = {},
+  schreiben?: { method: 'POST' | 'PATCH'; body: unknown },
+): Promise<Response> {
   const token = aktuellesToken();
   if (!token) throw new AnmeldungNoetig();
   const url = `${API}/${pfad}${Object.keys(params).length ? '?' + new URLSearchParams(params) : ''}`;
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  const r = await fetch(url, {
+    method: schreiben?.method ?? 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(schreiben ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: schreiben ? JSON.stringify(schreiben.body) : undefined,
+  });
   if (r.status === 401) throw new AnmeldungNoetig();
   if (!r.ok) {
     let text = '';
@@ -39,9 +51,9 @@ async function anfrage(pfad: string, params: Record<string, string> = {}): Promi
   return r;
 }
 
-const FELDER = 'id,name,mimeType,size,modifiedTime,webViewLink';
+const FELDER = 'id,name,mimeType,size,modifiedTime,webViewLink,appProperties';
 
-function zitat(s: string): string {
+export function zitat(s: string): string {
   return `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 }
 
@@ -75,6 +87,36 @@ export async function ordnerFinden(name: string, elternId = 'root'): Promise<Dri
     `name=${zitat(name)} and mimeType=${zitat(ORDNER)} and ${zitat(elternId)} in parents`,
   );
   return treffer[0] ?? null;
+}
+
+// ------------------------------------------------------------------ Schreiben
+// Die App legt nur Kopien an und merkt sich Entscheidungen als unsichtbare App-Eigenschaft
+// an der Originaldatei. Originale werden nie verschoben oder gelöscht.
+
+export async function ordnerAnlegen(name: string, elternId: string): Promise<DriveDatei> {
+  const r = await anfrage('files', { fields: FELDER }, {
+    method: 'POST',
+    body: { name, mimeType: ORDNER, parents: [elternId] },
+  });
+  return r.json();
+}
+
+export async function kopieren(id: string, name: string, elternId: string): Promise<DriveDatei> {
+  const r = await anfrage(`files/${id}/copy`, { fields: FELDER }, {
+    method: 'POST',
+    body: { name, parents: [elternId] },
+  });
+  return r.json();
+}
+
+/** Wert null entfernt die Eigenschaft wieder. */
+export async function eigenschaftenSetzen(id: string, werte: Record<string, string | null>): Promise<void> {
+  await anfrage(`files/${id}`, { fields: 'id' }, { method: 'PATCH', body: { appProperties: werte } });
+}
+
+/** Nur für Kopien, die die App selbst angelegt hat (Rückgängig). Landet im Papierkorb, nicht endgültig weg. */
+export async function inPapierkorb(id: string): Promise<void> {
+  await anfrage(`files/${id}`, { fields: 'id' }, { method: 'PATCH', body: { trashed: true } });
 }
 
 export async function alsBlob(datei: DriveDatei): Promise<Blob> {
