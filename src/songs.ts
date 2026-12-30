@@ -1,12 +1,20 @@
 // Songs aus der Drive-Struktur lesen:
 //   Songwriting/Songs/<Song>/audio | texte | bilder | video
-import { ROOT_FOLDER, SONGS_FOLDER } from './config';
-import { DriveDatei, ORDNER, endungVon, inhalt, ordnerFinden } from './google/drive';
+//   Songwriting/Songs/<Song>/song.md (Status, Tags, Teile, Ablauf, Text)
+import { ROOT_FOLDER, SONG_FILE, SONGS_FOLDER } from './config';
+import {
+  DriveDatei, ORDNER, alsText, eigenschaftenSetzen, endungVon, inhalt, ordnerFinden, pruefsumme, suchen,
+  textAnlegen, textErsetzen, zitat,
+} from './google/drive';
+import { Status, statusVon } from './songdatei';
+import type { SpeicherIO } from './songspeicher';
 
 export interface Song {
   id: string;
   name: string;
   geaendert?: string;
+  status?: Status;
+  tags: string[];
 }
 
 export type Art = 'audio' | 'text' | 'bild' | 'video' | 'sonstiges';
@@ -38,7 +46,6 @@ export function artVon(d: DriveDatei): Art {
   return 'sonstiges';
 }
 
-/** „2023-06-21_Grau auf grau.m4a“ → Datum 2023-06-21, Titel „Grau auf grau“ */
 /** Für Suchen: klein, ohne Akzente, ß → ss */
 export function normal(s: string): string {
   return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
@@ -48,6 +55,7 @@ export function songSortieren(a: Song, b: Song): number {
   return a.name.localeCompare(b.name, 'de', { sensitivity: 'base', numeric: true });
 }
 
+/** „2023-06-21_Grau auf grau.m4a“ → Datum 2023-06-21, Titel „Grau auf grau“ */
 export function namenZerlegen(name: string): { titel: string; datum?: string } {
   const ohneEndung = name.replace(/\.[^.]+$/, '');
   const m = /^(\d{4}-\d{2}-\d{2})_(.+)$/.exec(ohneEndung);
@@ -81,11 +89,47 @@ export async function songsOrdner(): Promise<string> {
   return songs.id;
 }
 
+// Drive erlaubt 124 Bytes pro Eigenschaft und 30 Eigenschaften, deshalb je Tag ein eigenes Feld
+export const MAX_TAGS = 20;
+export const MAX_TAG_LAENGE = 30;
+const TAG_FELDER = Array.from({ length: MAX_TAGS }, (_, i) => `tag${i}`);
+
+export const driveSpeicher: SpeicherIO = {
+  async laden(songId) {
+    const treffer = await suchen(`name=${zitat(SONG_FILE)} and ${zitat(songId)} in parents`);
+    const datei = treffer.sort((a, b) => (b.modifiedTime ?? '').localeCompare(a.modifiedTime ?? ''))[0];
+    if (!datei) return null;
+    // Prüfsumme einzeln abfragen: Suchergebnisse können kurz nach dem Speichern veraltet sein
+    const [md5, text] = await Promise.all([pruefsumme(datei.id), alsText(datei)]);
+    return md5 ? { id: datei.id, md5, text } : null;
+  },
+  stand: pruefsumme,
+  async anlegen(songId, text) {
+    const d = await textAnlegen(SONG_FILE, songId, text);
+    return { id: d.id, md5: d.md5Checksum! };
+  },
+  async ersetzen(id, text) {
+    const d = await textErsetzen(id, text);
+    return { id: d.id, md5: d.md5Checksum! };
+  },
+  merkmale(songId, { status, tags }) {
+    const felder = TAG_FELDER.map((k, i) => [k, tags[i]?.slice(0, MAX_TAG_LAENGE) ?? null]);
+    return eigenschaftenSetzen(songId, { status: status ?? null, ...Object.fromEntries(felder) });
+  },
+  entwuerfe: localStorage,
+};
+
 export async function songsLaden(): Promise<Song[]> {
   const ordner = await inhalt(await songsOrdner());
   return ordner
     .filter((d) => d.mimeType === ORDNER)
-    .map((d) => ({ id: d.id, name: d.name, geaendert: d.modifiedTime }))
+    .map((d) => ({
+      id: d.id,
+      name: d.name,
+      geaendert: d.modifiedTime,
+      status: statusVon(d.appProperties?.status),
+      tags: TAG_FELDER.map((k) => d.appProperties?.[k]).filter((t): t is string => !!t),
+    }))
     .sort(songSortieren);
 }
 
@@ -93,7 +137,10 @@ export async function songInhaltLaden(song: Song): Promise<SongInhalt> {
   const oben = await inhalt(song.id);
   const unterordner = oben.filter((d) => d.mimeType === ORDNER);
   const tiefer = await Promise.all(unterordner.map((o) => inhalt(o.id)));
-  const alle = [...oben.filter((d) => d.mimeType !== ORDNER), ...tiefer.flat().filter((d) => d.mimeType !== ORDNER)];
+  const alle = [
+    ...oben.filter((d) => d.mimeType !== ORDNER && d.name !== SONG_FILE),
+    ...tiefer.flat().filter((d) => d.mimeType !== ORDNER),
+  ];
   const dateien = alle.map((d) => ({ ...d, art: artVon(d), ...namenZerlegen(d.name) }));
   // Neueste zuerst, Dateien ohne Datum ans Ende
   dateien.sort((a, b) => (b.datum ?? '').localeCompare(a.datum ?? '') || a.titel.localeCompare(b.titel, 'de'));

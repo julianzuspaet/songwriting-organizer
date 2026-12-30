@@ -1,5 +1,5 @@
 import { Inbox, LogIn, LogOut, Moon, Music, Sun } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eingangskorb } from './components/Eingangskorb';
 import { SongAnsicht } from './components/SongAnsicht';
 import { SongListe } from './components/SongListe';
@@ -7,7 +7,9 @@ import { Laden } from './components/Laden';
 import { abmelden, aktuellesToken, anmelden, vorbereiten, weiterleitungAuswerten } from './google/auth';
 import { AnmeldungNoetig } from './google/drive';
 import { EingangDatei, eingangLaden } from './eingang';
-import { Song, songSortieren, songsLaden } from './songs';
+import type { SongDaten } from './songdatei';
+import { Song, driveSpeicher, songSortieren, songsLaden } from './songs';
+import { entwuerfeNachreichen } from './songspeicher';
 
 const basis = import.meta.env.BASE_URL;
 // Rückkehr von der Google-Anmeldung (iPhone) auswerten, bevor irgendetwas anderes passiert
@@ -45,6 +47,14 @@ export default function App() {
     setFehler(e instanceof Error ? e.message : String(e));
   }, []);
 
+  const songGespeichert = useCallback((id: string, { status, tags }: SongDaten) => {
+    setSongs((alt) => alt?.map((s) => (s.id === id ? { ...s, status, tags } : s)) ?? alt);
+  }, []);
+  const alleTags = useMemo(
+    () => [...new Set(songs?.flatMap((s) => s.tags))].sort((a, b) => a.localeCompare(b, 'de')),
+    [songs],
+  );
+
   useEffect(() => {
     vorbereiten().catch((e) => setFehler(e.message));
   }, []);
@@ -52,8 +62,13 @@ export default function App() {
   useEffect(() => {
     if (!angemeldet) return;
     setFehler(null);
-    songsLaden().then(setSongs).catch(fehlerBehandeln);
-  }, [angemeldet, fehlerBehandeln]);
+    songsLaden()
+      .then((s) => {
+        setSongs(s);
+        return entwuerfeNachreichen(driveSpeicher, Object.keys(localStorage), songGespeichert);
+      })
+      .catch(fehlerBehandeln);
+  }, [angemeldet, fehlerBehandeln, songGespeichert]);
 
   useEffect(() => {
     sessionStorage.setItem('bereich', bereich);
@@ -159,7 +174,14 @@ export default function App() {
                 <div className="msg">{fehler}</div>
               </div>
             ) : gewaehlt ? (
-              <SongAnsicht key={gewaehlt.id} song={gewaehlt} onZurueck={() => setGewaehlt(null)} onFehler={fehlerBehandeln} />
+              <SongAnsicht
+                key={gewaehlt.id}
+                song={gewaehlt}
+                alleTags={alleTags}
+                onZurueck={() => setGewaehlt(null)}
+                onFehler={fehlerBehandeln}
+                onGespeichert={songGespeichert}
+              />
             ) : songs ? (
               <div className="leer">
                 <strong>{songs.length} Songs warten auf dich.</strong>

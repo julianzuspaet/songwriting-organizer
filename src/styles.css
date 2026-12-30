@@ -153,6 +153,49 @@ button.gross { min-height: 40px; font-size: 14px; justify-content: center; }
 }
 .toast.fehler { background: var(--msg-bg); border-color: var(--msg-border); }
 
+/* Song bearbeiten */
+.songzeile { display: flex; flex-direction: column; min-width: 0; padding: 4px 0; }
+.songzeile > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.songzeile .hint { font-size: 11px; }
+.speicher { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.konflikt { display: flex; flex-direction: column; gap: 8px; }
+.merkmale { display: flex; flex-direction: column; gap: 10px; }
+.tags { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.tags button.tag { min-height: 26px; font-size: 12px; padding: 0 8px; gap: 4px; }
+.tags input[type='text'] { width: 150px; height: 28px; }
+button.mehr { margin-top: 6px; }
+
+.textfeld { display: grid; }
+.textfeld::after { content: attr(data-wert); visibility: hidden; }
+.textfeld::after, .textfeld textarea {
+  grid-area: 1 / 1; min-width: 0; font: inherit; font-size: 14px; line-height: 1.55;
+  white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px 10px; border: 1px solid transparent; margin: 0;
+}
+.textfeld textarea {
+  color: var(--text); background: var(--surface-2); border-color: var(--border); border-radius: var(--radius);
+  resize: none; overflow: hidden; width: 100%;
+}
+.textfeld textarea:focus { outline: none; border-color: var(--border-strong); }
+.textfeld.songtext { min-height: 160px; }
+.textfeld.songtext::after, .textfeld.songtext textarea { padding: 11px 13px; }
+
+.teile, .ablauf { display: flex; flex-direction: column; gap: 10px; }
+.teil { display: grid; grid-template-columns: 150px 1fr 32px; gap: 6px; align-items: start; }
+.teil .teilname { font-weight: 600; height: 36px; }
+.ablauf ol { list-style: none; margin: 0; padding: 0; }
+.ablauf li {
+  display: grid; grid-template-columns: 32px 20px 1fr 150px 32px; gap: 6px; align-items: center;
+  padding: 4px 0; border-top: 1px solid var(--border);
+}
+.ablauf li:first-child { border-top-color: transparent; }
+.ablauf li.gezogen { opacity: .45; }
+.ablauf li.linie-oben { box-shadow: inset 0 2px 0 var(--accent-hover); }
+.ablauf li.linie-unten { box-shadow: inset 0 -2px 0 var(--accent-hover); }
+.ablauf .griff { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ablauf .nr { color: var(--text-3); font-size: 12px; text-align: right; }
+.ablauf .was { min-width: 0; display: flex; flex-direction: column; }
+.ablauf .was > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Handy: eine Spalte, Liste oder Song */
 .zurueck { display: none; }
 @media (max-width: 760px) {
@@ -165,6 +208,14 @@ button.gross { min-height: 40px; font-size: 14px; justify-content: center; }
   .tabs { margin-left: 0; }
   .tabs button { padding: 0 8px; }
   .tasten { display: none; }
+  /* Unter 16px zoomt das iPhone beim Antippen in das Feld hinein */
+  input[type='search'], input[type='text'], .textfeld textarea, .textfeld::after { font-size: 16px; }
+  .chips button { min-height: 32px; }
+  .tags button.tag { min-height: 32px; }
+  .tags input[type='text'] { height: 34px; }
+  .teil { grid-template-columns: 1fr 32px; }
+  .teil .textfeld { grid-column: 1 / -1; grid-row: 2; }
+  .ablauf li { grid-template-columns: 32px 18px 1fr 96px 32px; }
   .entscheidung .aktionen button { flex: 1; justify-content: center; min-height: 40px; }
 }
 @media (max-width: 420px) {

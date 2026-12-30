@@ -2,6 +2,7 @@
 import { aktuellesToken } from './auth';
 
 const API = 'https://www.googleapis.com/drive/v3';
+const HOCHLADEN = 'https://www.googleapis.com/upload/drive/v3';
 export const ORDNER = 'application/vnd.google-apps.folder';
 const GOOGLE_DOC = 'application/vnd.google-apps.document';
 
@@ -13,6 +14,7 @@ export interface DriveDatei {
   modifiedTime?: string;
   webViewLink?: string;
   appProperties?: Record<string, string>;
+  md5Checksum?: string;
 }
 
 /** Token fehlt oder ist abgelaufen – die Oberfläche zeigt dann „Neu anmelden“. */
@@ -25,18 +27,19 @@ export class AnmeldungNoetig extends Error {
 async function anfrage(
   pfad: string,
   params: Record<string, string> = {},
-  schreiben?: { method: 'POST' | 'PATCH'; body: unknown },
+  schreiben?: { method: 'POST' | 'PATCH'; body: unknown; typ?: string },
+  api = API,
 ): Promise<Response> {
   const token = aktuellesToken();
   if (!token) throw new AnmeldungNoetig();
-  const url = `${API}/${pfad}${Object.keys(params).length ? '?' + new URLSearchParams(params) : ''}`;
+  const url = `${api}/${pfad}${Object.keys(params).length ? '?' + new URLSearchParams(params) : ''}`;
   const r = await fetch(url, {
     method: schreiben?.method ?? 'GET',
     headers: {
       Authorization: `Bearer ${token}`,
-      ...(schreiben ? { 'Content-Type': 'application/json' } : {}),
+      ...(schreiben ? { 'Content-Type': schreiben.typ ?? 'application/json' } : {}),
     },
-    body: schreiben ? JSON.stringify(schreiben.body) : undefined,
+    body: schreiben ? (schreiben.typ ? (schreiben.body as string) : JSON.stringify(schreiben.body)) : undefined,
   });
   if (r.status === 401) throw new AnmeldungNoetig();
   if (!r.ok) {
@@ -51,7 +54,7 @@ async function anfrage(
   return r;
 }
 
-const FELDER = 'id,name,mimeType,size,modifiedTime,webViewLink,appProperties';
+const FELDER = 'id,name,mimeType,size,modifiedTime,webViewLink,appProperties,md5Checksum';
 
 export function zitat(s: string): string {
   return `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
@@ -90,8 +93,41 @@ export async function ordnerFinden(name: string, elternId = 'root'): Promise<Dri
 }
 
 // ------------------------------------------------------------------ Schreiben
-// Die App legt nur Kopien an und merkt sich Entscheidungen als unsichtbare App-Eigenschaft
-// an der Originaldatei. Originale werden nie verschoben oder gelöscht.
+// Originale werden nie verändert, verschoben oder gelöscht. Die App legt Kopien an, schreibt ihre
+// eigenen song.md und merkt sich Entscheidungen als unsichtbare App-Eigenschaft.
+
+/** Prüfsumme des Inhalts, null wenn die Datei im Papierkorb liegt */
+export async function pruefsumme(id: string): Promise<string | null> {
+  const r = await anfrage(`files/${id}`, { fields: 'md5Checksum,trashed' });
+  const d = (await r.json()) as { md5Checksum: string; trashed: boolean };
+  return d.trashed ? null : d.md5Checksum;
+}
+
+export async function textAnlegen(name: string, elternId: string, text: string): Promise<DriveDatei> {
+  const grenze = `grenze${crypto.randomUUID()}`;
+  const teil = (typ: string, inhalt: string) => `--${grenze}\r\nContent-Type: ${typ}; charset=UTF-8\r\n\r\n${inhalt}\r\n`;
+  const body =
+    teil('application/json', JSON.stringify({ name, parents: [elternId], mimeType: 'text/markdown' })) +
+    teil('text/markdown', text) +
+    `--${grenze}--`;
+  const r = await anfrage(
+    'files',
+    { uploadType: 'multipart', fields: FELDER },
+    { method: 'POST', body, typ: `multipart/related; boundary=${grenze}` },
+    HOCHLADEN,
+  );
+  return r.json();
+}
+
+export async function textErsetzen(id: string, text: string): Promise<DriveDatei> {
+  const r = await anfrage(
+    `files/${id}`,
+    { uploadType: 'media', fields: FELDER },
+    { method: 'PATCH', body: text, typ: 'text/markdown; charset=UTF-8' },
+    HOCHLADEN,
+  );
+  return r.json();
+}
 
 export async function ordnerAnlegen(name: string, elternId: string): Promise<DriveDatei> {
   const r = await anfrage('files', { fields: FELDER }, {

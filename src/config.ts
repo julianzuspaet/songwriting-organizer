@@ -9,6 +9,7 @@ export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 // Ordner in „Meine Ablage“
 export const ROOT_FOLDER = 'Songwriting';
 export const SONGS_FOLDER = 'Songs';
+export const SONG_FILE = 'song.md';
 export const IMPORT_FOLDER = 'Songwriting-Import';
 export const APP_DATA_FOLDER = 'App-Daten';
 export const IDEAS_FOLDER = 'Ideen';

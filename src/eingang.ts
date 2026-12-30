@@ -160,7 +160,7 @@ function unterordner(elternId: string, name: string): Promise<string> {
 export async function songAnlegen(name: string): Promise<Song> {
   const sauber = name.replace(/[<>:"/\\|?*]/g, '_').trim();
   const id = await unterordner(await songsOrdner(), sauber);
-  return { id, name: sauber };
+  return { id, name: sauber, tags: [] };
 }
 
 function zielName(d: EingangDatei): string {
