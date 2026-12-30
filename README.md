@@ -14,4 +14,4 @@ npm run dev      # http://localhost:5173
 npm run build
 ```
 
-Jeder Push auf `main` wird automatisch über GitHub Pages veröffentlicht.
+Jeder Push auf `main` wird automatisch über Vercel veröffentlicht.
