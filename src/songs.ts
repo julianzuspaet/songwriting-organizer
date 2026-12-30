@@ -133,6 +133,10 @@ export async function songsLaden(): Promise<Song[]> {
     .sort(songSortieren);
 }
 
+export function alsSongDatei(d: DriveDatei): SongDatei {
+  return { ...d, art: artVon(d), ...namenZerlegen(d.name) };
+}
+
 export async function songInhaltLaden(song: Song): Promise<SongInhalt> {
   const oben = await inhalt(song.id);
   const unterordner = oben.filter((d) => d.mimeType === ORDNER);
@@ -141,7 +145,7 @@ export async function songInhaltLaden(song: Song): Promise<SongInhalt> {
     ...oben.filter((d) => d.mimeType !== ORDNER && d.name !== SONG_FILE),
     ...tiefer.flat().filter((d) => d.mimeType !== ORDNER),
   ];
-  const dateien = alle.map((d) => ({ ...d, art: artVon(d), ...namenZerlegen(d.name) }));
+  const dateien = alle.map(alsSongDatei);
   // Neueste zuerst, Dateien ohne Datum ans Ende
   dateien.sort((a, b) => (b.datum ?? '').localeCompare(a.datum ?? '') || a.titel.localeCompare(b.titel, 'de'));
   return { dateien };

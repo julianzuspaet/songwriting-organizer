@@ -2,7 +2,7 @@
 // Die Einschätzung kommt aus dem Katalog (Songwriting/App-Daten/eingang.json, geschrieben von
 // altbestand/eingang_export.py). Entscheidungen stehen als App-Eigenschaft an der Originaldatei,
 // abgelegt wird immer eine Kopie – so bleibt der Import-Ordner unangetastet.
-import { APP_DATA_FOLDER, IDEAS_FOLDER, IMPORT_FOLDER } from './config';
+import { APP_DATA_FOLDER, APP_RECORDINGS_FOLDER, IDEAS_FOLDER, IMPORT_FOLDER } from './config';
 import {
   DriveDatei,
   ORDNER,
@@ -18,7 +18,7 @@ import { Art, Song, SongDatei, artVon, namenZerlegen, songsOrdner, wurzelOrdner 
 
 export type Einschaetzung = 'w' | 'u' | 'n';
 export type Entscheidung = 'song' | 'idee' | 'aus';
-export type Quelle = 'memo' | 'notiz' | 'alt';
+export type Quelle = 'app' | 'memo' | 'notiz' | 'alt';
 
 interface KatalogInfo {
   e: Einschaetzung;
@@ -90,38 +90,48 @@ async function importDateien(): Promise<{ datei: DriveDatei; pfad: string }[]> {
   return ergebnis;
 }
 
+const QUELLEN: [string, Quelle][] = [
+  [`${APP_RECORDINGS_FOLDER}/`, 'app'],
+  ['iPhone Sprachmemos/', 'memo'],
+  ['iPhone Notizen/', 'notiz'],
+];
+
+function alsEingang(datei: DriveDatei, pfad: string, kat?: KatalogInfo): EingangDatei {
+  const { titel, datum } = namenZerlegen(datei.name);
+  const app = datei.appProperties ?? {};
+  const quelle = QUELLEN.find(([ordner]) => pfad.startsWith(ordner))?.[1] ?? 'alt';
+  let entscheidung = app.eingang as Entscheidung | undefined;
+  let ziel: string | undefined = app.ziel;
+  if (!entscheidung && kat?.x) {
+    entscheidung = 'song';
+    ziel = kat.z;
+  }
+  return {
+    ...datei,
+    art: artVon(datei),
+    titel,
+    datum: kat?.d?.slice(0, 10) ?? datum ?? datei.modifiedTime?.slice(0, 10),
+    pfad,
+    quelle,
+    // Was in der App aufgenommen wurde, ist Musik
+    einschaetzung: kat?.e ?? (quelle === 'app' ? 'w' : 'u'),
+    kat,
+    entscheidung,
+    ziel,
+    kopieId: app.kopie,
+  };
+}
+
+/** Frisch in der App aufgenommen: gleich einreihen, ohne alles neu zu laden. */
+export function aufnahmeEinreihen(liste: EingangDatei[], datei: DriveDatei): EingangDatei[] {
+  if (liste.some((d) => d.id === datei.id)) return liste;
+  return [...liste, alsEingang(datei, `${APP_RECORDINGS_FOLDER}/${datei.name}`)].sort(sortieren);
+}
+
 export async function eingangLaden(): Promise<EingangDatei[]> {
   const [dateien, katalog] = await Promise.all([importDateien(), katalogLaden()]);
   return dateien
-    .map(({ datei, pfad }) => {
-      const kat = katalog[pfad.normalize('NFC')];
-      const { titel, datum } = namenZerlegen(datei.name);
-      const app = datei.appProperties ?? {};
-      const quelle: Quelle = pfad.startsWith('iPhone Sprachmemos/')
-        ? 'memo'
-        : pfad.startsWith('iPhone Notizen/')
-          ? 'notiz'
-          : 'alt';
-      let entscheidung = app.eingang as Entscheidung | undefined;
-      let ziel: string | undefined = app.ziel;
-      if (!entscheidung && kat?.x) {
-        entscheidung = 'song';
-        ziel = kat.z;
-      }
-      return {
-        ...datei,
-        art: artVon(datei),
-        titel,
-        datum: kat?.d?.slice(0, 10) ?? datum ?? datei.modifiedTime?.slice(0, 10),
-        pfad,
-        quelle,
-        einschaetzung: kat?.e ?? 'u',
-        kat,
-        entscheidung,
-        ziel,
-        kopieId: app.kopie,
-      } satisfies EingangDatei;
-    })
+    .map(({ datei, pfad }) => alsEingang(datei, pfad, katalog[pfad.normalize('NFC')]))
     .filter((d) => d.name !== 'desktop.ini' && !d.name.startsWith('.'))
     .sort(sortieren);
 }
@@ -146,7 +156,7 @@ const IDEEN_UNTERORDNER: Record<Art, string> = {
 const ordnerCache = new Map<string, Promise<string>>();
 
 /** Unterordner finden oder anlegen; gleichzeitige Anfragen teilen sich dasselbe Ergebnis. */
-function unterordner(elternId: string, name: string): Promise<string> {
+export function unterordner(elternId: string, name: string): Promise<string> {
   const schluessel = `${elternId}/${name}`;
   let p = ordnerCache.get(schluessel);
   if (!p) {

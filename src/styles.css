@@ -53,7 +53,7 @@ button.icon:hover { background: var(--hover); color: var(--text); }
 a.icon-link { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); color: var(--text-2); transition: background .12s, color .12s; }
 a.icon-link:hover { background: var(--hover); color: var(--text); }
 
-input[type='search'], input[type='text'] {
+input[type='search'], input[type='text'], select {
   font: inherit; font-size: 13px; color: var(--text); background: var(--surface-2);
   border: 1px solid var(--border); border-radius: var(--radius); height: 32px; padding: 0 10px; width: 100%;
 }
@@ -69,7 +69,7 @@ input:focus { outline: none; border-color: var(--border-strong); }
 .zahl { font-variant-numeric: tabular-nums; }
 
 /* ---------- Seitenaufbau ---------- */
-.app { display: grid; grid-template-rows: 52px 1fr; height: 100%; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr) auto; height: 100%; }
 .kopf {
   display: flex; align-items: center; gap: 10px; padding: 0 12px;
   background: var(--surface); border-bottom: 1px solid var(--border);
@@ -78,7 +78,7 @@ input:focus { outline: none; border-color: var(--border-strong); }
 .kopf .titel { font-weight: 700; font-size: 15px; }
 .kopf .platz { flex: 1; }
 
-.haupt { display: grid; grid-template-columns: 280px 1fr; min-height: 0; }
+.haupt { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 0; }
 .liste { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 .liste .oben { padding: 10px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--border); }
 .liste ul { list-style: none; margin: 0; padding: 4px; overflow-y: auto; flex: 1; }
@@ -196,10 +196,33 @@ button.mehr { margin-top: 6px; }
 .ablauf .was { min-width: 0; display: flex; flex-direction: column; }
 .ablauf .was > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Aufnehmen */
+button.aufnehmen { color: var(--accent-text); }
+.sec-kopf { display: flex; align-items: center; justify-content: space-between; min-height: 30px; margin-bottom: 6px; }
+.sec-kopf .sec-title { margin: 0; }
+.leiste {
+  background: var(--surface); border-top: 1px solid var(--border-strong); max-height: 60vh; overflow-y: auto;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px;
+}
+.leiste > * { width: 100%; max-width: 760px; margin: 0 auto; }
+.leiste-zeile { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.leiste-zeile .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.laufend .zeit { font-size: 20px; font-weight: 700; min-width: 56px; }
+.laufend .mitte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.aufnahmepunkt { width: 12px; height: 12px; border-radius: 50%; background: var(--accent-hover); flex-shrink: 0; animation: blinken 1.6s ease-in-out infinite; }
+@keyframes blinken { 50% { opacity: .35; } }
+.pegel { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.pegel span { display: block; height: 100%; background: var(--text-2); transform: scaleX(0); transform-origin: left; }
+.pegel span.zu-laut { background: var(--accent-hover); }
+.ablegen { display: flex; flex-direction: column; gap: 8px; }
+.ablegen audio { flex: 1; min-width: 0; height: 36px; }
+.ablegen .felder { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 6px; }
+.app:has(.leiste) .toast { bottom: auto; top: 62px; }
+
 /* Handy: eine Spalte, Liste oder Song */
 .zurueck { display: none; }
 @media (max-width: 760px) {
-  .haupt { grid-template-columns: 1fr; }
+  .haupt { grid-template-columns: minmax(0, 1fr); }
   .haupt.song-offen .liste { display: none; }
   .haupt:not(.song-offen) .flaeche { display: none; }
   .zurueck { display: inline-flex; }
@@ -209,9 +232,11 @@ button.mehr { margin-top: 6px; }
   .tabs button { padding: 0 8px; }
   .tasten { display: none; }
   /* Unter 16px zoomt das iPhone beim Antippen in das Feld hinein */
-  input[type='search'], input[type='text'], .textfeld textarea, .textfeld::after { font-size: 16px; }
+  input[type='search'], input[type='text'], select, .textfeld textarea, .textfeld::after { font-size: 16px; }
   .chips button { min-height: 32px; }
   .tags button.tag { min-height: 32px; }
+  .ablegen .felder { grid-template-columns: 1fr 1fr; }
+  .ablegen .felder > * { min-height: 40px; justify-content: center; }
   .tags input[type='text'] { height: 34px; }
   .teil { grid-template-columns: 1fr 32px; }
   .teil .textfeld { grid-column: 1 / -1; grid-row: 2; }
@@ -221,4 +246,5 @@ button.mehr { margin-top: 6px; }
 @media (max-width: 420px) {
   .kopf { gap: 6px; padding: 0 8px; }
   .kopf .logo { height: 26px; }
+  .tabs button svg { display: none; }
 }

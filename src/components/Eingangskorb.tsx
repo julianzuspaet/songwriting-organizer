@@ -29,6 +29,7 @@ import { DriveLink, groesse, meldung } from './SongAnsicht';
 type Filter = 'alle' | Quelle;
 const FILTER_TEXT: Record<Filter, string> = {
   alle: 'Alle',
+  app: 'Aufnahmen',
   memo: 'Sprachmemos',
   notiz: 'Notizen',
   alt: 'Altbestand',
@@ -68,7 +69,7 @@ export function Eingangskorb({ songs, dateien, setDateien, onNeuerSong, onFehler
   const [laeuft, setLaeuft] = useState(false);
 
   const zaehler = useMemo(() => {
-    const z: Record<Filter, number> = { alle: 0, memo: 0, notiz: 0, alt: 0 };
+    const z: Record<Filter, number> = { alle: 0, app: 0, memo: 0, notiz: 0, alt: 0 };
     for (const d of dateien ?? [])
       if (!!d.entscheidung === erledigt) {
         z.alle++;
@@ -199,7 +200,7 @@ export function Eingangskorb({ songs, dateien, setDateien, onNeuerSong, onFehler
             </button>
           </div>
           <div className="chips">
-            {(Object.keys(FILTER_TEXT) as Filter[]).map((f) => (
+            {(Object.keys(FILTER_TEXT) as Filter[]).filter((f) => f !== 'app' || zaehler.app > 0 || filter === f).map((f) => (
               <button key={f} className={filter === f ? 'aktiv' : ''} onClick={() => setFilter(f)}>
                 {FILTER_TEXT[f]} <span className="zahl">{zaehler[f]}</span>
               </button>

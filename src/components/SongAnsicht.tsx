@@ -1,6 +1,7 @@
-import { ArrowLeft, Check, CloudOff, ExternalLink, FileInput, FileText, Loader2, Pause, Play, Undo2 } from 'lucide-react';
+import { ArrowLeft, Check, CloudOff, ExternalLink, FileInput, FileText, Loader2, Mic, Pause, Play, Undo2 } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { AnmeldungNoetig, alsBlob, alsText } from '../google/drive';
+import { dauerText } from '../aufnahmen';
 import { uebernehmen } from '../songdatei';
 import type { SongDaten } from '../songdatei';
 import { Song, SongDatei, SongInhalt, datumDeutsch, driveSpeicher, songInhaltLaden } from '../songs';
@@ -13,6 +14,10 @@ interface Props {
   onZurueck: () => void;
   onFehler: (e: unknown) => void;
   alleTags: string[];
+  /** Gerade in der App aufgenommen, steht vielleicht noch nicht in der geladenen Liste */
+  frisch: SongDatei[];
+  /** Fehlt, solange schon eine Aufnahme läuft */
+  onAufnehmen?: () => void;
   onGespeichert: (id: string, d: SongDaten) => void;
 }
 
@@ -45,7 +50,7 @@ function useSpeicher(song: Song, onFehler: Props['onFehler'], onGespeichert: Pro
 
 const AUFNAHMEN_KURZ = 4;
 
-export function SongAnsicht({ song, onZurueck, onFehler, alleTags, onGespeichert }: Props) {
+export function SongAnsicht({ song, onZurueck, onFehler, alleTags, onGespeichert, frisch, onAufnehmen }: Props) {
   const [daten, setDaten] = useState<SongInhalt | null>(null);
   const [alleAufnahmen, setAlleAufnahmen] = useState(false);
   const [toast, setToast] = useState<{ text: string; vorher?: SongDaten } | null>(null);
@@ -91,7 +96,8 @@ export function SongAnsicht({ song, onZurueck, onFehler, alleTags, onGespeichert
   }, [song.id, onFehler]);
 
   const texte = daten?.dateien.filter((d) => d.art === 'text') ?? [];
-  const audios = daten?.dateien.filter((d) => d.art === 'audio' || d.art === 'video') ?? [];
+  const geladen = daten?.dateien.filter((d) => d.art === 'audio' || d.art === 'video') ?? [];
+  const audios = [...frisch.filter((f) => !geladen.some((d) => d.id === f.id)), ...geladen];
   const bilder = daten?.dateien.filter((d) => d.art === 'bild') ?? [];
   const sonstige = daten?.dateien.filter((d) => d.art === 'sonstiges') ?? [];
 
@@ -130,12 +136,19 @@ export function SongAnsicht({ song, onZurueck, onFehler, alleTags, onGespeichert
         <Laden text="Lade Song …" />
       )}
 
-      {!daten ? (
-        <Laden text="Lade Aufnahmen und alte Texte …" />
-      ) : (
-        audios.length > 0 && (
-          <section>
-            <h2 className="sec-title">Aufnahmen ({audios.length})</h2>
+      <section>
+        <div className="sec-kopf">
+          <h2 className="sec-title">Aufnahmen{daten && audios.length > 0 && ` (${audios.length})`}</h2>
+          {onAufnehmen && (
+            <button onClick={onAufnehmen}>
+              <Mic size={14} /> Aufnehmen
+            </button>
+          )}
+        </div>
+        {!daten ? (
+          <Laden text="Lade Aufnahmen und alte Texte …" />
+        ) : (
+          audios.length > 0 && (
             <div className="card">
               {(alleAufnahmen ? audios : audios.slice(0, AUFNAHMEN_KURZ)).map((d) => (
                 <AudioZeile key={d.id} datei={d} onFehler={onFehler} />
@@ -146,9 +159,9 @@ export function SongAnsicht({ song, onZurueck, onFehler, alleTags, onGespeichert
                 </button>
               )}
             </div>
-          </section>
-        )
-      )}
+          )
+        )}
+      </section>
 
       {bereit && (
         <>
@@ -317,7 +330,7 @@ function AudioZeile({ datei, onFehler }: { datei: SongDatei; onFehler: (e: unkno
       <div style={{ minWidth: 0 }}>
         <div className="name">{datei.titel}</div>
         <div className="meta zahl">
-          {[datumDeutsch(datei.datum), groesse(datei.size)].filter(Boolean).join(' · ')}
+          {[datumDeutsch(datei.datum), datei.appProperties?.dauer && dauerText(Number(datei.appProperties.dauer)), groesse(datei.size)].filter(Boolean).join(' · ')}
         </div>
         {problem && <div className="meta" style={{ color: 'var(--accent-text)' }}>{problem}</div>}
       </div>

@@ -1,14 +1,19 @@
-import { Inbox, LogIn, LogOut, Moon, Music, Sun } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Inbox, LogIn, LogOut, Mic, Moon, Music, Sun } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Aufnahmen } from './aufnahmen';
+import { driveHochlader } from './aufnahmenDrive';
+import { AufnahmeLeiste } from './components/AufnahmeLeiste';
 import { Eingangskorb } from './components/Eingangskorb';
 import { SongAnsicht } from './components/SongAnsicht';
 import { SongListe } from './components/SongListe';
 import { Laden } from './components/Laden';
 import { abmelden, aktuellesToken, anmelden, vorbereiten, weiterleitungAuswerten } from './google/auth';
-import { AnmeldungNoetig } from './google/drive';
-import { EingangDatei, eingangLaden } from './eingang';
+import { geraetespeicher } from './geraetespeicher';
+import { AnmeldungNoetig, DriveDatei } from './google/drive';
+import { EingangDatei, aufnahmeEinreihen, eingangLaden } from './eingang';
+import { Rekorder, aufnehmen, mikrofonFehler } from './rekorder';
 import type { SongDaten } from './songdatei';
-import { Song, driveSpeicher, songSortieren, songsLaden } from './songs';
+import { Song, SongDatei, alsSongDatei, driveSpeicher, songSortieren, songsLaden } from './songs';
 import { entwuerfeNachreichen } from './songspeicher';
 
 const basis = import.meta.env.BASE_URL;
@@ -26,6 +31,88 @@ function useTheme(): [string, () => void] {
   return [theme, umschalten];
 }
 
+/** Solange aufgenommen wird, hält dieses Fenster eine Sperre – andere Fenster lassen die Aufnahme dann in Ruhe. */
+const sperrName = (id: string) => `aufnahme:${id}`;
+const laeuftInAnderemFenster = async (id: string) =>
+  !!(await navigator.locks?.request(sperrName(id), { ifAvailable: true }, async (s) => !s));
+
+function useAufnahmen(angemeldet: boolean, onFertig: (songId: string | undefined, d: DriveDatei) => void, onFehler: (e: unknown) => void) {
+  const [rekorder, setRekorder] = useState<Rekorder | null>(null);
+  const [startet, setStartet] = useState(false);
+  const [meldung, setMeldung] = useState<{ text: string; fehler?: boolean } | null>(null);
+  const ruf = useRef({ onFertig, onFehler });
+  ruf.current = { onFertig, onFehler };
+  const [aufnahmen] = useState(
+    () =>
+      new Aufnahmen<DriveDatei>(
+        geraetespeicher,
+        driveHochlader,
+        (a, d) => {
+          setMeldung({ text: a.song ? `In „${a.song.name}“ gespeichert.` : 'Im Eingangskorb gespeichert.' });
+          ruf.current.onFertig(a.song?.id, d);
+        },
+        (e) => ruf.current.onFehler(e),
+      ),
+  );
+  useSyncExternalStore(aufnahmen.abonnieren, aufnahmen.stand);
+
+  // Reste vom letzten Mal holen und hochladen, sobald es geht
+  useEffect(() => {
+    const los = () => void aufnahmen.wiederherstellen(laeuftInAnderemFenster).then(() => {
+      if (angemeldet) void aufnahmen.hochladen();
+    });
+    los();
+    window.addEventListener('online', los);
+    return () => window.removeEventListener('online', los);
+  }, [aufnahmen, angemeldet]);
+
+  useEffect(() => {
+    if (!meldung) return;
+    const t = setTimeout(() => setMeldung(null), meldung.fehler ? 12_000 : 5000);
+    return () => clearTimeout(t);
+  }, [meldung]);
+
+  useEffect(() => {
+    if (!rekorder) return;
+    const warnen = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warnen);
+    return () => window.removeEventListener('beforeunload', warnen);
+  }, [rekorder]);
+
+  const starten = async (song?: Song) => {
+    setStartet(true);
+    setMeldung(null);
+    let freigeben = () => {};
+    try {
+      setRekorder(
+        await aufnehmen({
+          start: (id, typ) => {
+            void navigator.locks?.request(sperrName(id), () => new Promise<void>((ok) => (freigeben = ok)));
+            void aufnahmen.beginnen({
+              id, typ, beginn: Date.now(), dauer: 0, name: '', status: 'laeuft',
+              song: song && { id: song.id, name: song.name },
+            });
+          },
+          stueck: (id, blob, sekunden) => aufnahmen.stueck(id, blob, sekunden),
+          ende: (id, sekunden) => {
+            setRekorder(null);
+            aufnahmen
+              .beenden(id, sekunden)
+              .catch((e) => setMeldung({ text: mikrofonFehler(e), fehler: true }))
+              .finally(() => freigeben());
+          },
+        }),
+      );
+    } catch (e) {
+      setMeldung({ text: mikrofonFehler(e), fehler: true });
+    } finally {
+      setStartet(false);
+    }
+  };
+
+  return { aufnahmen, rekorder, meldung, starten, belegt: startet || !!rekorder };
+}
+
 export default function App() {
   const [theme, themeUmschalten] = useTheme();
   const [angemeldet, setAngemeldet] = useState(!!aktuellesToken());
@@ -38,6 +125,7 @@ export default function App() {
   );
   const [eingang, setEingang] = useState<EingangDatei[] | null>(null);
   const [eingangGeladen, setEingangGeladen] = useState(false);
+  const neueIdeen = useRef<DriveDatei[]>([]);
 
   const fehlerBehandeln = useCallback((e: unknown) => {
     if (e instanceof AnmeldungNoetig) {
@@ -50,6 +138,20 @@ export default function App() {
   const songGespeichert = useCallback((id: string, { status, tags }: SongDaten) => {
     setSongs((alt) => alt?.map((s) => (s.id === id ? { ...s, status, tags } : s)) ?? alt);
   }, []);
+  const [frisch, setFrisch] = useState<{ songId: string; datei: SongDatei }[]>([]);
+  const aufnahmeFertig = (songId: string | undefined, d: DriveDatei) => {
+    if (songId) setFrisch((alt) => [{ songId, datei: alsSongDatei(d) }, ...alt]);
+    else {
+      neueIdeen.current.push(d);
+      setEingang((alt) => alt && aufnahmeEinreihen(alt, d));
+    }
+  };
+  const nurAnmeldung = (e: unknown) => {
+    if (e instanceof AnmeldungNoetig) setAngemeldet(false);
+  };
+  const { aufnahmen, rekorder, meldung, starten, belegt } = useAufnahmen(angemeldet, aufnahmeFertig, nurAnmeldung);
+  const aufnahmeZiel = (angemeldet && bereich === 'songs' && gewaehlt) || undefined;
+
   const alleTags = useMemo(
     () => [...new Set(songs?.flatMap((s) => s.tags))].sort((a, b) => a.localeCompare(b, 'de')),
     [songs],
@@ -75,7 +177,8 @@ export default function App() {
     if (!angemeldet || bereich !== 'eingang' || eingangGeladen) return;
     setEingangGeladen(true);
     eingangLaden()
-      .then(setEingang)
+      // Während des Ladens fertig gewordene Aufnahmen fehlen in der Antwort, deshalb dazunehmen
+      .then((l) => setEingang(neueIdeen.current.reduce(aufnahmeEinreihen, l)))
       .catch((e) => {
         setEingangGeladen(false);
         fehlerBehandeln(e);
@@ -131,6 +234,14 @@ export default function App() {
           </nav>
         )}
         <span className="platz" />
+        <button
+          className="icon aufnehmen"
+          onClick={() => void starten(aufnahmeZiel)}
+          disabled={belegt}
+          title={aufnahmeZiel ? `Für „${aufnahmeZiel.name}“ aufnehmen` : 'Idee aufnehmen'}
+        >
+          <Mic size={18} />
+        </button>
         <button className="icon" onClick={themeUmschalten} title={theme === 'dark' ? 'Helles Design' : 'Dunkles Design'}>
           {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
         </button>
@@ -146,8 +257,11 @@ export default function App() {
           <img className="logo-gross" src={`${basis}${theme === 'dark' ? 'logo-weiss.png' : 'logo-schwarz.png'}`} alt="!ZuSpät" />
           <strong>Alle Songideen an einem Ort.</strong>
           <span className="hint">Melde dich mit deinem Google-Konto an, dann holt die App deine Songs aus Drive.</span>
-          <button className="primary" onClick={einloggen} disabled={anmeldungLaeuft}>
+          <button className="primary" onClick={einloggen} disabled={anmeldungLaeuft || belegt}>
             <LogIn size={16} /> {anmeldungLaeuft ? 'Anmeldung läuft …' : 'Mit Google anmelden'}
+          </button>
+          <button onClick={() => void starten()} disabled={belegt}>
+            <Mic size={15} /> Erst mal aufnehmen
           </button>
           {fehler && <div className="msg">{fehler}</div>}
         </div>
@@ -181,6 +295,8 @@ export default function App() {
                 onZurueck={() => setGewaehlt(null)}
                 onFehler={fehlerBehandeln}
                 onGespeichert={songGespeichert}
+                frisch={frisch.filter((f) => f.songId === gewaehlt.id).map((f) => f.datei)}
+                onAufnehmen={belegt ? undefined : () => void starten(gewaehlt)}
               />
             ) : songs ? (
               <div className="leer">
@@ -195,6 +311,7 @@ export default function App() {
           </main>
         </div>
       )}
+      <AufnahmeLeiste aufnahmen={aufnahmen} rekorder={rekorder} songs={songs} meldung={meldung} />
     </div>
   );
 }

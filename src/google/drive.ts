@@ -24,6 +24,21 @@ export class AnmeldungNoetig extends Error {
   }
 }
 
+class DriveFehler extends Error {
+  status: number;
+  constructor(status: number, text: string) {
+    super(`Drive antwortet mit Fehler ${status}${text ? ': ' + text : ''}`);
+    this.status = status;
+  }
+}
+
+/** Der Browser meldet ein Funkloch nur als „Failed to fetch“. */
+function netz(url: string, opts: RequestInit): Promise<Response> {
+  return fetch(url, opts).catch(() => {
+    throw new Error('Keine Verbindung zu Drive.');
+  });
+}
+
 async function anfrage(
   pfad: string,
   params: Record<string, string> = {},
@@ -33,7 +48,7 @@ async function anfrage(
   const token = aktuellesToken();
   if (!token) throw new AnmeldungNoetig();
   const url = `${api}/${pfad}${Object.keys(params).length ? '?' + new URLSearchParams(params) : ''}`;
-  const r = await fetch(url, {
+  const r = await netz(url, {
     method: schreiben?.method ?? 'GET',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -49,7 +64,7 @@ async function anfrage(
     } catch {
       /* keine JSON-Antwort */
     }
-    throw new Error(`Drive antwortet mit Fehler ${r.status}${text ? ': ' + text : ''}`);
+    throw new DriveFehler(r.status, text);
   }
   return r;
 }
@@ -143,6 +158,33 @@ export async function kopieren(id: string, name: string, elternId: string): Prom
     body: { name, parents: [elternId] },
   });
   return r.json();
+}
+
+/** ID im Voraus holen: Ein wiederholter Upload mit derselben ID kann keine zweite Datei anlegen. */
+export async function idVergeben(): Promise<string> {
+  const r = await anfrage('files/generateIds', { count: '1', space: 'drive' });
+  return ((await r.json()) as { ids: string[] }).ids[0];
+}
+
+export async function blobHochladen(
+  blob: Blob,
+  angaben: Pick<DriveDatei, 'id' | 'name' | 'mimeType' | 'appProperties'> & { parents: string[]; createdTime?: string },
+): Promise<DriveDatei> {
+  try {
+    const start = await anfrage(
+      'files',
+      { uploadType: 'resumable', fields: FELDER },
+      { method: 'POST', body: angaben },
+      HOCHLADEN,
+    );
+    const r = await netz(start.headers.get('Location')!, { method: 'PUT', body: blob });
+    if (!r.ok) throw new DriveFehler(r.status, '');
+    return r.json();
+  } catch (e) {
+    // 409: Der vorige Versuch war doch angekommen, nur die Antwort ging verloren
+    if (!(e instanceof DriveFehler) || e.status !== 409) throw e;
+    return (await anfrage(`files/${angaben.id}`, { fields: FELDER })).json();
+  }
 }
 
 /** Wert null entfernt die Eigenschaft wieder. */

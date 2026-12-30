@@ -11,5 +11,6 @@ export const ROOT_FOLDER = 'Songwriting';
 export const SONGS_FOLDER = 'Songs';
 export const SONG_FILE = 'song.md';
 export const IMPORT_FOLDER = 'Songwriting-Import';
+export const APP_RECORDINGS_FOLDER = 'App-Aufnahmen';
 export const APP_DATA_FOLDER = 'App-Daten';
 export const IDEAS_FOLDER = 'Ideen';
